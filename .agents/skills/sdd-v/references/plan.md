@@ -1,6 +1,6 @@
 # Plan — Feature Specification
 
-Create spec artifacts: requirements → design → tasks. Each phase produces a document, requires user approval, and must complete before the next begins.
+Create spec artifacts: requirements → design → tasks, and add `verification.md` when runtime-heavy proof needs its own matrix. Each phase produces a document, requires user approval, and must complete before the next begins.
 
 ## Getting Started
 
@@ -76,24 +76,33 @@ Include what's relevant, skip sections that don't apply. Use Mermaid for diagram
 
 **Output**: `.specdev/specs/<feature>/tasks.md`
 
+Optional output for runtime-heavy or multi-surface work: `.specdev/specs/<feature>/verification.md`
+
 1. Read approved requirements and design
 2. Read `.specdev/control-surface.md` if it exists
-3. Break design into atomic, verifiable tasks using the **task format from SKILL.md**
+3. Decide whether run mode is ready or whether `control-audit` / `control-build` work is required first
+4. Break design into atomic, verifiable tasks using the **task format from SKILL.md**
 
 ### Task Generation Rules
 
 - **Atomic**: ~5-15 min of agent work per task
 - **Incremental**: Each task builds on the previous — no orphaned code
-- **Verifiable**: Every task has a `Verify:` line using control surface commands or standard checks
+- **Stateful**: Every task includes `Status` and `Evidence` fields so run mode can resume cleanly
+- **Proof-classed**: Every task declares `Proof Class` as `structural`, `automated-behavioral`, `runtime`, or `migration`
+- **Verifiable**: Every task has a `Verify:` line using the smallest proof that can actually prove the task
 - **Code-only**: No deployment, user testing, documentation, or business process tasks
 - **Requirement-traced**: Each task cites which requirements it satisfies (e.g., "R1.2, R3.1")
 - **Test-integrated**: Write tests as part of implementation, not as separate tasks
+- **Recipe-first**: Prefer shared proof recipes from `.specdev/control-surface.md` over long hand-built command chains
 
 ### Preconditions and Control Surface
 
 Pull from `.specdev/control-surface.md` to populate the Preconditions and Control Surface sections in tasks.md. If the control surface doesn't cover what this feature needs:
-- Note the gap in the tasks
-- Recommend running the control workflow before execution, or include control surface creation as early tasks
+- Note the gap explicitly and mark execution as blocked pending `control-audit` or `control-build`
+- Recommend running the control workflow before execution
+- Do not insert "update the control surface" as a normal implementation task unless the user explicitly wants control-surface work bundled into the feature
+
+If the feature contains schema-dependent runtime behavior, add preconditions for migration parity and environment freshness. If the repo lacks those probes, call that out as a control-surface gap.
 
 ### Verification Commands
 
@@ -103,9 +112,17 @@ For each task, choose the most specific verification:
 |---|---|
 | File creation | `ls <path>` + `python -m py_compile <path>` |
 | Logic change | `pytest <test_file> -q` |
-| API change | `curl -s <endpoint>` + response check |
-| DB change | DB probe command from control surface |
-| UI change | Widget test or browser check + `Handover: Yes` |
+| API or integration change | Shared recipe or explicit probe + negative-path check |
+| DB / schema change | Migration apply/check + schema probe command from control surface |
+| UI or route change | Component test and, when user-visible behavior is the claim, runtime proof |
+
+Use proof classes deliberately:
+- `structural`: generated code, static wiring, file creation, compile-only shape checks
+- `automated-behavioral`: targeted unit, widget, or integration tests
+- `runtime`: live probes with happy, negative, and corner paths
+- `migration`: migration parity, schema probe, freshness/restart if runtime depends on it
+
+For runtime-heavy features, create `verification.md` and move the full proof matrix there. `tasks.md` should stay concise and reference the specific verification section.
 
 **Gate**: Ask "Do the tasks look good?" Do not proceed without explicit approval.
 
@@ -114,6 +131,6 @@ For each task, choose the most specific verification:
 Tell the user:
 - Artifacts are in `.specdev/specs/<feature>/`
 - To execute, use the **run** workflow
-- If control surface gaps were identified, recommend running the **control** workflow first
+- If control-surface gaps or stale probes were identified, recommend running the **control** workflow first
 
 This workflow produces planning artifacts only — do not start implementing.
